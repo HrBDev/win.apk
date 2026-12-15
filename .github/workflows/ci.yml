@@ -1019,6 +1019,16 @@ jobs:
           "$JAVA_HOME/bin/javac" -cp "$cp" -d build/wifi-settings-test windows/test/java/com/macapk/loader/WifiSettingsPageTest.java
           "$JAVA_HOME/bin/java" -cp "$cp;$(cygpath -w build/wifi-settings-test)" com.macapk.loader.WifiSettingsPageTest             | tee wifi-settings-test.log
           grep -q "ALL PASSED" wifi-settings-test.log
+      - name: Run the device name test
+        run: |
+          # Settings.Global.device_name answers Build.MODEL, as AOSP's SettingsProvider writes it:
+          # Provision Home died in Application.onCreate on a null device name (#410).
+          export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
+          cp="$(cygpath -w build/java/android-framework.jar);$(cygpath -w stage/lib/aosp-graphics.jar);$(cygpath -w stage/lib/macapk-loader.jar);$(cygpath -w stage/lib/aosp-app.jar)"
+          "$JAVA_HOME/bin/javac" -cp "$cp" -d build/device-name-test windows/test/java/android/provider/DeviceNameTest.java
+          mkdir -p "$RUNNER_TEMP/device-name"
+          "$JAVA_HOME/bin/java" -cp "$cp;$(cygpath -w build/device-name-test)" android.provider.DeviceNameTest             "$(cygpath -w "$RUNNER_TEMP/device-name")" | tee device-name-test.log
+          grep -q "ALL PASSED" device-name-test.log
       - name: Run the host country test
         run: |
           # TelephonyManager's country is Windows' "Country or region" (-Dwinapk.country), not the
