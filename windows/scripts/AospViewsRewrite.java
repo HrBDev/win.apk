@@ -43,6 +43,10 @@ import java.util.stream.Stream;
 public class AospViewsRewrite {
     static final String PKG = "com/winapk/aospviews/";
     static final String COMPAT = PKG + "Compat";
+    static final String ACCESSIBILITY_MANAGER = "android/view/accessibility/AccessibilityManager";
+    static final String HIGH_CONTRAST_NAME = "HighContrastTextStateChangeListener";
+    static final String HIGH_CONTRAST_LISTENER = ACCESSIBILITY_MANAGER + "$" + HIGH_CONTRAST_NAME;
+    static final int HIGH_CONTRAST_INTERFACE = Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE;
 
     /** Natives with nothing behind them here: they answer zero / null / false / nothing. */
     static final Set<String> INERT = Set.of(
@@ -171,9 +175,25 @@ public class AospViewsRewrite {
             byte[] out = cw.toByteArray();
             if (!java.util.Arrays.equals(in, out)) Files.write(f, out);
         }
+        if (Files.isRegularFile(root.resolve(ACCESSIBILITY_MANAGER + ".class"))) {
+            generateHighContrastListener(root);
+        }
         for (String[] svc : SERVICES) generateService(root, svc[0], svc[1]);
         counts.forEach((k, v) -> System.out.println("[aosp-views]   " + v + " " + k));
         System.out.println("[aosp-views]   natives left throwing (by class): " + summarize(unbodied));
+    }
+
+    // Stage the API 36 listener with AOSP's manager, not with the framework copy that it shadows.
+    private static void generateHighContrastListener(Path root) throws IOException {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V1_8, HIGH_CONTRAST_INTERFACE, HIGH_CONTRAST_LISTENER,
+                null, "java/lang/Object", null);
+        cw.visitInnerClass(HIGH_CONTRAST_LISTENER, ACCESSIBILITY_MANAGER, HIGH_CONTRAST_NAME,
+                HIGH_CONTRAST_INTERFACE | Opcodes.ACC_STATIC);
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "onHighContrastTextStateChanged",
+                "(Z)V", null, null).visitEnd();
+        cw.visitEnd();
+        Files.write(root.resolve(HIGH_CONTRAST_LISTENER + ".class"), cw.toByteArray());
     }
 
     /** The in-process system services: AIDL interface -> the plain class that answers it
@@ -358,7 +378,37 @@ public class AospViewsRewrite {
                 }
                 count("Display members for Win.apk's SurfaceView added");
             }
+            if (cls.equals(ACCESSIBILITY_MANAGER)) addHighContrastMethods();
             super.visitEnd();
+        }
+
+        private void addHighContrastMethods() {
+            super.visitInnerClass(HIGH_CONTRAST_LISTENER, ACCESSIBILITY_MANAGER, HIGH_CONTRAST_NAME,
+                    HIGH_CONTRAST_INTERFACE | Opcodes.ACC_STATIC);
+            MethodVisitor query = super.visitMethod(Opcodes.ACC_PUBLIC, "isHighContrastTextEnabled",
+                    "()Z", null, null);
+            query.visitCode();
+            query.visitVarInsn(Opcodes.ALOAD, 0);
+            query.visitMethodInsn(Opcodes.INVOKEVIRTUAL, cls, "isHighTextContrastEnabled", "()Z", false);
+            query.visitInsn(Opcodes.IRETURN);
+            query.visitMaxs(0, 0);
+            query.visitEnd();
+
+            // Win.apk's in-process AccessibilityService never sets the high-contrast state bit.
+            // There are no changes to dispatch, even when a host screen reader connects.
+            String listener = "L" + HIGH_CONTRAST_LISTENER + ";";
+            addEmptyVoidMethod("addHighContrastTextStateChangeListener",
+                    "(Ljava/util/concurrent/Executor;" + listener + ")V");
+            addEmptyVoidMethod("removeHighContrastTextStateChangeListener", "(" + listener + ")V");
+            count("AccessibilityManager API 36 high-contrast members added");
+        }
+
+        private void addEmptyVoidMethod(String name, String descriptor) {
+            MethodVisitor mv = super.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
         }
 
         @Override

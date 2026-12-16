@@ -76,6 +76,20 @@ public class ReflectScan {
         Map<String, Set<String>> failures = new TreeMap<>();
         ClassLoader platform = ClassLoader.getPlatformClassLoader();
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(new URL[0]), platform)) {
+            // Validate the actual higher-priority AOSP views class rather than the shadowed
+            // Android framework copy, whose API 36 methods would make a standalone test pass.
+            Class<?> manager = Class.forName("android.view.accessibility.AccessibilityManager", false, loader);
+            Class<?> listener = Class.forName(manager.getName() + "$HighContrastTextStateChangeListener",
+                    false, loader);
+            if (listener.getDeclaringClass() != manager
+                    || listener.getMethod("onHighContrastTextStateChanged", boolean.class).getReturnType() != void.class
+                    || manager.getMethod("isHighContrastTextEnabled").getReturnType() != boolean.class
+                    || manager.getMethod("addHighContrastTextStateChangeListener",
+                            java.util.concurrent.Executor.class, listener).getReturnType() != void.class
+                    || manager.getMethod("removeHighContrastTextStateChangeListener",
+                            listener).getReturnType() != void.class) {
+                throw new AssertionError("AccessibilityManager API 36 high-contrast signature mismatch");
+            }
             for (String n : names) {
                 try {
                     Class<?> c = Class.forName(n, false, loader);
