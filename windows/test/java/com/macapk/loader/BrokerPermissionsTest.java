@@ -28,7 +28,7 @@ package com.macapk.loader;
 import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
-import com.android.apksig.ApkSigner;
+import com.winapk.internal.apksig.ApkSigner;
 
 import java.io.File;
 import java.io.FileInputStream;

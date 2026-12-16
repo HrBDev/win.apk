@@ -11,7 +11,10 @@ Licence: Apache License 2.0 (the `LICENSE` file inside the jar; the POM says the
 same). Plain Java 8 bytecode, no dependencies, about 500 KB.
 
 How it is used: `windows/scripts/build_java.sh` compiles `runtime/java` against it
-and puts its classes into `macapk-loader.jar`, beside
+after relocating its classes to `com.winapk.internal.apksig`, and puts them into
+`macapk-loader.jar`. This leaves an APK's own apksig free to load as it would on
+Android, without the parent loader mixing in our enum and other classes. The
+relocated verifier is packaged beside
 `com.macapk.loader.ApkVerification`, which runs `ApkVerifier` on every APK whose
 signing certificate Win.apk reports (an app's own, another installed app's) or
 trusts (Google's packages as system apps). It checks what a device's installer

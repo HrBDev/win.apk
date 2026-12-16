@@ -31,8 +31,8 @@ import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
-import com.android.apksig.ApkSigner;
-import com.android.apksig.SigningCertificateLineage;
+import com.winapk.internal.apksig.ApkSigner;
+import com.winapk.internal.apksig.SigningCertificateLineage;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -70,6 +70,15 @@ public class ApkVerificationTest {
     static File scratch;
 
     public static void main(String[] args) throws Exception {
+        // A guest's parent-first lookup must not find our verifier under the APK's package.
+        try {
+            Class.forName("com.android.apksig.internal.apk.ContentDigestAlgorithm", false,
+                    ApkVerification.class.getClassLoader());
+            throw new AssertionError("Win.apk exposes apksig in the guest namespace");
+        } catch (ClassNotFoundException expected) {
+            // The following cases still exercise the relocated verifier.
+        }
+
         File input = new File(args[0]);
         scratch = new File(args[1]);
         scratch.mkdirs();

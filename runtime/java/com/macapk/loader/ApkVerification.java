@@ -222,7 +222,7 @@ public final class ApkVerification {
 
     /** Whether `t` is the file's own: not an APK apksig can read, or not a zip. */
     private static boolean lasting(Throwable t) {
-        return t instanceof com.android.apksig.apk.ApkFormatException || t instanceof java.util.zip.ZipException;
+        return t instanceof com.winapk.internal.apksig.apk.ApkFormatException || t instanceof java.util.zip.ZipException;
     }
 
     /** Tests: thrown by the next verification, as a runtime missing a class would. */
@@ -263,20 +263,20 @@ public final class ApkVerification {
             failNextForTest = null;
             throw e;
         }
-        com.android.apksig.ApkVerifier.Result r = new com.android.apksig.ApkVerifier.Builder(apk)
+        com.winapk.internal.apksig.ApkVerifier.Result r = new com.winapk.internal.apksig.ApkVerifier.Builder(apk)
                 .setMinCheckedPlatformVersion(PLATFORM_SDK)
                 .setMaxCheckedPlatformVersion(PLATFORM_SDK)
                 .build()
                 .verify();
         if (!r.isVerified()) {
-            List<com.android.apksig.ApkVerifier.IssueWithParams> errors = r.getAllErrors();
+            List<com.winapk.internal.apksig.ApkVerifier.IssueWithParams> errors = r.getAllErrors();
             String why = errors.isEmpty() ? "not signed" : String.valueOf(errors.get(0));
             if (errors.size() > 1) why += " (+" + (errors.size() - 1) + " more)";
             return Result.failed(why);
         }
         // AOSP ApkSignatureVerifier: v3.1 for the levels it targets, then v3,
         // then v2, then v1.
-        com.android.apksig.ApkVerifier.Result.V3SchemeSignerInfo v3 = null;
+        com.winapk.internal.apksig.ApkVerifier.Result.V3SchemeSignerInfo v3 = null;
         if (r.isVerifiedUsingV31Scheme()) v3 = signerFor(r.getV31SchemeSigners());
         if (v3 == null && r.isVerifiedUsingV3Scheme()) v3 = signerFor(r.getV3SchemeSigners());
         if (v3 != null) {
@@ -284,7 +284,7 @@ public final class ApkVerification {
             signers.add(v3.getCertificate().getEncoded());
             List<byte[]> past = null;
             int[] flags = null;
-            com.android.apksig.SigningCertificateLineage lineage = v3.getSigningCertificateLineage();
+            com.winapk.internal.apksig.SigningCertificateLineage lineage = v3.getSigningCertificateLineage();
             if (lineage != null) {
                 List<X509Certificate> certs = lineage.getCertificatesInLineage();
                 past = new ArrayList<>();
@@ -303,13 +303,13 @@ public final class ApkVerification {
         }
         List<byte[]> signers = new ArrayList<>();
         if (r.isVerifiedUsingV2Scheme()) {
-            for (com.android.apksig.ApkVerifier.Result.V2SchemeSignerInfo s : r.getV2SchemeSigners()) {
+            for (com.winapk.internal.apksig.ApkVerifier.Result.V2SchemeSignerInfo s : r.getV2SchemeSigners()) {
                 signers.add(s.getCertificate().getEncoded());
             }
             return signers.isEmpty() ? Result.failed("no v2 signer") : new Result(true, null, 2, signers, null, null);
         }
         if (r.isVerifiedUsingV1Scheme()) {
-            for (com.android.apksig.ApkVerifier.Result.V1SchemeSignerInfo s : r.getV1SchemeSigners()) {
+            for (com.winapk.internal.apksig.ApkVerifier.Result.V1SchemeSignerInfo s : r.getV1SchemeSigners()) {
                 signers.add(s.getCertificate().getEncoded());
             }
             return signers.isEmpty() ? Result.failed("no v1 signer") : new Result(true, null, 1, signers, null, null);
@@ -317,15 +317,15 @@ public final class ApkVerification {
         return Result.failed("no scheme that applies to API " + PLATFORM_SDK + " verified");
     }
 
-    private static com.android.apksig.ApkVerifier.Result.V3SchemeSignerInfo signerFor(
-            List<com.android.apksig.ApkVerifier.Result.V3SchemeSignerInfo> signers) {
-        for (com.android.apksig.ApkVerifier.Result.V3SchemeSignerInfo s : signers) {
+    private static com.winapk.internal.apksig.ApkVerifier.Result.V3SchemeSignerInfo signerFor(
+            List<com.winapk.internal.apksig.ApkVerifier.Result.V3SchemeSignerInfo> signers) {
+        for (com.winapk.internal.apksig.ApkVerifier.Result.V3SchemeSignerInfo s : signers) {
             if (s.getMinSdkVersion() <= PLATFORM_SDK && PLATFORM_SDK <= s.getMaxSdkVersion()) return s;
         }
         return null;
     }
 
-    private static int capabilities(com.android.apksig.SigningCertificateLineage.SignerCapabilities c) {
+    private static int capabilities(com.winapk.internal.apksig.SigningCertificateLineage.SignerCapabilities c) {
         if (c == null) return 0;
         return (c.hasInstalledData() ? CAP_INSTALLED_DATA : 0) | (c.hasSharedUid() ? CAP_SHARED_USER_ID : 0)
                 | (c.hasPermission() ? CAP_PERMISSION : 0) | (c.hasRollback() ? CAP_ROLLBACK : 0)

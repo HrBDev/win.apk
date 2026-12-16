@@ -132,9 +132,25 @@ find "$RT/java" -name '*.java' ! -path '* [2-9].java' | sort | native_paths > "$
 APACHE_LEGACY="$RT/../thirdparty/apache-http-legacy/org.apache.http.legacy.jvm.jar"
 # AOSP's APK signature verifier (thirdparty/apksig/README.md): the loader's
 # ApkVerification calls it, and its classes go into macapk-loader.jar.
-APKSIG="$RT/../thirdparty/apksig/apksig-9.5.1.jar"
+APKSIG_SOURCE="$RT/../thirdparty/apksig/apksig-9.5.1.jar"
+APKSIG="$WORK/apksig-private.jar"
+mkdir -p "$DEPS/jars"
+fetch_asm() {
+    local name="$1" sha="$2" jar="$DEPS/jars/$1-9.8.jar"
+    if [[ ! -f "$jar" ]] || ! echo "$sha  $jar" | sha256sum -c --status; then
+        curl -fL --retry 5 --retry-delay 5 --retry-all-errors -sS -o "$jar.part" \
+            "https://maven-central.storage-download.googleapis.com/maven2/org/ow2/asm/$name/9.8/$name-9.8.jar"
+        echo "$sha  $jar.part" | sha256sum -c
+        mv "$jar.part" "$jar"
+    fi
+}
+fetch_asm asm 876eab6a83daecad5ca67eb9fcabb063c97b5aeb8cf1fca7a989ecde17522051
+fetch_asm asm-commons 3301a1c1cb4c59fcc5292648dac1d7c5aed4c0f067dfbe88873b8cdfe77404f4
 CP_SEP=":"
 command -v cygpath > /dev/null 2>&1 && CP_SEP=";"  # javac on Windows splits on ';'
+ASM_CP="$(native_path "$DEPS/jars/asm-9.8.jar")$CP_SEP$(native_path "$DEPS/jars/asm-commons-9.8.jar")"
+"$JAVA" -cp "$ASM_CP" "$(native_path "$HERE/RelocateApksig.java")" \
+    "$(native_path "$APKSIG_SOURCE")" "$(native_path "$APKSIG")"
 CP="$(native_path "$APKSIG")$CP_SEP$(native_path "$GFX_API")$CP_SEP$(native_path "$APP_API")"
 CP="$CP$CP_SEP$(native_path "$VIEWS_API")"
 [[ -f "$APACHE_LEGACY" ]] && CP="$CP$CP_SEP$(native_path "$APACHE_LEGACY")"
@@ -152,7 +168,7 @@ if [[ -f "$APACHE_LEGACY" ]]; then
     unzip -Z1 "$APACHE_LEGACY" | grep '^org/apache/http/.*\.class$' | sed -e 's/\.class$//' -e 's#/#.#g' \
         > "$TMP/com/macapk/loader/apache-http-legacy.txt"
 fi
-( cd "$TMP" && unzip -qn "$APKSIG" 'com/android/apksig/*' && mkdir -p apksig-legal && unzip -qo -d apksig-legal "$APKSIG" LICENSE )
+( cd "$TMP" && unzip -qn "$APKSIG" 'com/winapk/internal/apksig/*' && mkdir -p apksig-legal && unzip -qo -d apksig-legal "$APKSIG" LICENSE )
 
 # The resolver provider is a separate pass: it needs the running JDK's API
 # rather than --release 21.
@@ -204,9 +220,9 @@ patch_module java.base "$LIB/java_base_patch" "$RT/java_base_patch" "$HERE/../ja
 patch_module jdk.unsupported "$LIB/jdk_unsupported_patch" "$RT/jdk_unsupported_patch"
 
 echo "[build_java] packaging..."
-( cd "$TMP" && find . -type f -name '*.class' ! -path './com/macapk/*' ! -path './com/android/apksig/*' | sort > "$WORK/framework.list" )
+( cd "$TMP" && find . -type f -name '*.class' ! -path './com/macapk/*' ! -path './com/winapk/internal/apksig/*' | sort > "$WORK/framework.list" )
 ( cd "$TMP" && "$JAR" --create --file "$LIB/android-framework.jar" @"$WORK/framework.list" )
-( cd "$TMP" && "$JAR" --create --file "$LIB/macapk-loader.jar" com/macapk com/android/apksig apksig-legal )
+( cd "$TMP" && "$JAR" --create --file "$LIB/macapk-loader.jar" com/macapk com/winapk/internal/apksig apksig-legal )
 if [[ -d "$TMP/META-INF/services" ]]; then
     ( cd "$TMP" && "$JAR" --update --file "$LIB/macapk-loader.jar" META-INF/services )
 fi
